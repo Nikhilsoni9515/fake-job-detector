@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fake Job Posting Detector</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔍</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f6f7f9;
+    --ink: #1b2430;
+    --muted: #667085;
+    --line: #dfe3e8;
+    --accent: #2f5bea;
+    --accent-ink: #ffffff;
+    --bad: #b42318;
+    --bad-bg: #fef3f2;
+    --good: #067647;
+    --good-bg: #ecfdf3;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c;
+      --surface: #1a2029;
+      --ink: #e8ecf1;
+      --muted: #98a2b3;
+      --line: #2b3441;
+      --accent: #6d8dff;
+      --accent-ink: #0d1117;
+      --bad: #fda29b;
+      --bad-bg: #2a1716;
+      --good: #6ce9a6;
+      --good-bg: #11261c;
+      color-scheme: dark;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  main { max-width: 680px; margin: 0 auto; padding: 56px 20px 80px; }
+
+  h1 { font-size: 2rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 10px; }
+  .lede { color: var(--muted); margin: 0 0 36px; max-width: 52ch; }
+
+  form { display: grid; gap: 20px; }
+  .field { display: grid; gap: 6px; }
+  label, legend { font-size: 0.9rem; font-weight: 500; }
+  .hint { color: var(--muted); font-weight: 400; }
+
+  input[type="text"], textarea, select {
+    width: 100%;
+    font: inherit;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  textarea { resize: vertical; min-height: 120px; }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: .7; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible,
+  button:focus-visible, .check input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .row { display: grid; gap: 20px; grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 620px) { .row { grid-template-columns: 1fr; } }
+
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+
+  .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 4px; }
+  button {
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: 8px;
+    padding: 11px 20px;
+  }
+  .primary { background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
+  .primary:disabled { opacity: .6; cursor: progress; }
+  .link { background: none; border: 0; padding: 4px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  .link:hover { color: var(--ink); }
+
+  .error { color: var(--bad); font-size: 0.95rem; margin: 0; min-height: 1.4em; }
+
+  #result { margin-top: 40px; border-radius: 12px; padding: 24px; }
+  #result[hidden] { display: none; }
+  #result.bad  { background: var(--bad-bg); }
+  #result.good { background: var(--good-bg); }
+
+  .verdict { font-size: 1.35rem; font-weight: 600; margin: 0 0 4px; }
+  #result.bad  .verdict { color: var(--bad); }
+  #result.good .verdict { color: var(--good); }
+  .score { margin: 0 0 20px; color: var(--muted); }
+
+  .gauge { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+  .gauge-fill { height: 100%; border-radius: 4px; width: 0; transition: width .5s ease; }
+  #result.bad  .gauge-fill { background: var(--bad); }
+  #result.good .gauge-fill { background: var(--good); }
+  .gauge-tick { position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; background: var(--ink); opacity: .45; }
+  .gauge-scale { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
+
+  .note { font-size: 0.85rem; color: var(--muted); margin: 20px 0 0; max-width: 60ch; }
+
+  @media (prefers-reduced-motion: reduce) { .gauge-fill { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Check a job posting</h1>
+  <p class="lede">Paste the details of a job ad and see how likely it is to be fraudulent, based on patterns in thousands of real and fake postings.</p>
+
+  <form id="form" novalidate>
+    <div class="field">
+      <label for="title">Job title</label>
+      <input id="title" type="text" placeholder="e.g. Data Entry Clerk" autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label for="description">Job description</label>
+      <textarea id="description" required placeholder="Paste the full description from the posting"></textarea>
+    </div>
+
+    <div class="field">
+      <label for="company_profile">Company profile <span class="hint">(optional)</span></label>
+      <textarea id="company_profile" style="min-height:80px" placeholder="What the posting says about the employer"></textarea>
+    </div>
+
+    <div class="field">
+      <label for="requirements">Requirements <span class="hint">(optional)</span></label>
+      <textarea id="requirements" style="min-height:80px" placeholder="Skills, experience or qualifications asked for"></textarea>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="employment_type">Employment type</label>
+        <select id="employment_type">
+          <option value="Unknown">Not specified</option>
+          <option>Full-time</option>
+          <option>Part-time</option>
+          <option>Contract</option>
+          <option>Temporary</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="required_experience">Experience level</label>
+        <select id="required_experience">
+          <option value="Unknown">Not specified</option>
+          <option>Internship</option>
+          <option>Entry level</option>
+          <option>Associate</option>
+          <option>Mid-Senior level</option>
+          <option>Director</option>
+          <option>Executive</option>
+          <option>Not Applicable</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="required_education">Education</label>
+        <select id="required_education">
+          <option value="Unknown">Not specified</option>
+          <option>Some High School Coursework</option>
+          <option>High School or equivalent</option>
+          <option>Vocational</option>
+          <option>Vocational - HS Diploma</option>
+          <option>Vocational - Degree</option>
+          <option>Some College Coursework Completed</option>
+          <option>Certification</option>
+          <option>Associate Degree</option>
+          <option>Bachelor's Degree</option>
+          <option>Master's Degree</option>
+          <option>Doctorate</option>
+          <option>Professional</option>
+          <option>Unspecified</option>
+        </select>
+      </div>
+    </div>
+
+    <fieldset>
+      <legend>This posting&hellip;</legend>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="telecommuting"> allows remote work</label>
+        <label class="check"><input type="checkbox" id="has_company_logo"> shows a company logo</label>
+        <label class="check"><input type="checkbox" id="has_questions"> has screening questions</label>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button type="submit" class="primary" id="submit">Check posting</button>
+      <button type="button" class="link" id="example">Fill in an example</button>
+      <button type="button" class="link" id="clear">Clear</button>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </form>
+
+  <section id="result" hidden aria-live="polite">
+    <p class="verdict" id="verdict"></p>
+    <p class="score" id="score"></p>
+    <div class="gauge" role="img" id="gauge" aria-label="Fraud probability">
+      <div class="gauge-fill" id="fill"></div>
+      <div class="gauge-tick"></div>
+    </div>
+    <div class="gauge-scale"><span>0%</span><span>50% cut-off</span><span>100%</span></div>
+    <p class="note">This is a statistical estimate, not proof. Verify the employer independently, and never pay money or share bank details to get a job.</p>
+  </section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const textIds = ["title", "description", "company_profile", "requirements"];
+  const selectIds = ["employment_type", "required_experience", "required_education"];
+  const checkIds = ["telecommuting", "has_company_logo", "has_questions"];
+
+  function setError(msg) { $("error").textContent = msg || ""; }
+
+  function showResult(data) {
+    const pct = data.fraud_probability * 100;
+    const fraud = data.prediction === 1;
+    const box = $("result");
+    box.hidden = false;
+    box.className = fraud ? "bad" : "good";
+    $("verdict").textContent = fraud ? "Likely fraudulent" : "Looks genuine";
+    $("score").textContent = "Fraud probability: " + pct.toFixed(1) + "%";
+    $("gauge").setAttribute("aria-label", "Fraud probability " + pct.toFixed(1) + " percent");
+    $("fill").style.width = "0";
+    requestAnimationFrame(() => requestAnimationFrame(() => { $("fill").style.width = pct + "%"; }));
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setError("");
+    if (!$("description").value.trim()) {
+      setError("Add the job description to run a check.");
+      $("description").focus();
+      return;
+    }
+
+    const body = {};
+    textIds.forEach((id) => body[id] = $(id).value);
+    selectIds.forEach((id) => body[id] = $(id).value);
+    checkIds.forEach((id) => body[id] = $(id).checked ? 1 : 0);
+
+    const btn = $("submit");
+    btn.disabled = true;
+    btn.textContent = "Checking\u2026";
+    try {
+      const res = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.detail || "The check failed.");
+      showResult(data);
+    } catch (err) {
+      $("result").hidden = true;
+      setError(err instanceof TypeError
+        ? "Could not reach the server. Make sure the app is running and open it from its own address, not as a local file."
+        : err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Check posting";
+    }
+  });
+
+  $("example").addEventListener("click", () => {
+    $("title").value = "Data Entry Clerk";
+    $("description").value = "Earn $5000 per week working from home. No experience needed. Just send a small registration fee and your bank details to get started today. Limited positions available, apply now!";
+    $("company_profile").value = "";
+    $("requirements").value = "";
+    selectIds.forEach((id) => $(id).value = "Unknown");
+    $("telecommuting").checked = true;
+    $("has_company_logo").checked = false;
+    $("has_questions").checked = false;
+    setError("");
+  });
+
+  $("clear").addEventListener("click", () => {
+    $("form").reset();
+    $("result").hidden = true;
+    setError("");
+  });
+</script>
+</body>
+</html>

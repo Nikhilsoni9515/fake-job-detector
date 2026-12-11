@@ -1,0 +1,5 @@
+# Only needed to re-run P24_Project.ipynb
+kagglehub[pandas-datasets]
+matplotlib
+seaborn
+ipykernel
